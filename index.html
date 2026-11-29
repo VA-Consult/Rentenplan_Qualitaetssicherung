@@ -287,6 +287,11 @@ rule("S3A1","Säule 3a","Säule 3a je Person","Zuordnung der 3a-Konten und Plaus
     if(/person\s*2/.test(nm)&&personOf(a)==="p1") c.add("S3A1d_"+a.id,"error","Säule 3a","Name und Zuordnung widersprechen sich",T.verm+" → "+aLabel(a),"Der Name nennt «Person 2», das Feld «Gehört zu» steht auf Person 1.","Die Steuerberechnung folgt dem Feld, nicht dem Namen.",["«Gehört zu» auf Person 2 stellen."]);
     if(/person\s*1/.test(nm)&&personOf(a)==="p2") c.add("S3A1e_"+a.id,"error","Säule 3a","Name und Zuordnung widersprechen sich",T.verm+" → "+aLabel(a),"Der Name nennt «Person 1», das Feld «Gehört zu» steht auf Person 2.","Die Steuerberechnung folgt dem Feld, nicht dem Namen.",["«Gehört zu» auf Person 1 stellen."]);
   });
+  l.filter(function(a){return a.pledged;}).forEach(function(a){
+    var im=ids2(c)[a.pledgedTo], ws=arr(c.S.scenarios).filter(function(s){return s.s3aUse==="invest"||s.s3aUse==="auto";}).map(function(s){return "«"+s.name+"»";});
+    c.add("S3A1g_"+a.id,"info","Säule 3a","3a ist verpfändet"+(ws.length?", Szenarien rechnen teils mit freiem Bezug":""),T.verm+" → "+aLabel(a)+" → «Verpfändet gegen Liegenschaft»","3a-Guthaben "+chf(num(a.value))+" verpfändet"+(im?" gegen «"+im.name+"»":"")+"."+(ws.length?" Szenarien mit Bezug und Anlage des 3a: "+ws.join(", ")+".":""),
+      "Bei Verpfändung ist der Bezug nur mit Zustimmung der Bank oder bei Amortisation frei. Szenarien mit Anlage des 3a nehmen die Verfügbarkeit ohne Auflage an.",["Mit der Bank klären, wann und wie die Verpfändung aufgehoben wird.","Szenarien, die das 3a investieren, auf diese Annahme prüfen."]);
+  });
   var per=function(p){return l.filter(function(a){return personOf(a)===p;});};
   ["p1","p2"].forEach(function(p){ var x=per(p); if(x.length>2) c.add("S3A1f_"+p,"info","Säule 3a","Mehr als zwei 3a-Konten bei "+pName(p),T.verm+" → Säule 3a","Anzahl Konten: "+x.length+".","Mehrere Konten erlauben gestaffelte Bezüge in verschiedenen Steuerjahren. Die App staffelt maximal über drei Schritte.",["Prüfen, ob die Konten tatsächlich getrennt bestehen oder doppelt erfasst sind."]); });
 });
@@ -306,7 +311,7 @@ rule("VER1","Vermögen","Positionen: Werte, Namen, Stichtage","Leere Werte, dopp
       ["Klären, wann der Betrag wirklich verfügbar ist und wie sicher er ist.","Ist es ein Verkaufserlös, ihn unter «Liegenschaft» über die Verkaufsfunktion abbilden oder die Position klar als «erwartet» benennen.","Szenario ohne diese Position rechnen und das Ergebnis vergleichen (Tab «"+T.sze+"» → «Kapitalverwendung»)."]);
     if(nonDated&&d&&d<=c.now&&monthsBetween(d,c.now)>P.maxAgeMonths) c.add("VER1e_"+a.id,"warn","Vermögen","Wert ist veraltet",T.verm+" → "+aLabel(a),"Stichtag "+a.asOf+" ("+monthsBetween(d,c.now)+" Monate alt, Grenze "+P.maxAgeMonths+").","Veraltete Stände verfälschen das Ergebnis.",["Aktuellen Kontostand oder Depotauszug holen und Wert samt Stichtag aktualisieren."]);
     var g=num(a.growth);
-    if(g!=null&&(g<P.growthMin||g>P.growthMax)&&a.type!=="pk") c.add("VER1f_"+a.id,"warn","Vermögen","Wertentwicklung ausserhalb des Prüfbands",T.verm+" → "+aLabel(a)+" → «Wertentwicklung p. a.»","Erfasst "+pct(g)+" (Prüfband "+P.growthMin+" bis "+P.growthMax+" %).","Unrealistische Annahmen verzerren den Vermögensverlauf.",["Annahme prüfen und begründen oder anpassen."]);
+    if(g!=null&&(g<P.growthMin||g>P.growthMax)&&a.type!=="pk"&&a.type!=="fz") c.add("VER1f_"+a.id,"warn","Vermögen","Wertentwicklung ausserhalb des Prüfbands",T.verm+" → "+aLabel(a)+" → «Wertentwicklung p. a.»","Erfasst "+pct(g)+" (Prüfband "+P.growthMin+" bis "+P.growthMax+" %).","Unrealistische Annahmen verzerren den Vermögensverlauf.",["Annahme prüfen und begründen oder anpassen."]);
   });
   Object.keys(seen).forEach(function(k){ if(seen[k].length>1) c.add("VER1g_"+k,"warn","Vermögen","Mehrere Positionen mit gleichem Namen",T.verm+" → «Vermögenspositionen»","Name «"+seen[k][0].name+"» kommt "+seen[k].length+"-mal vor (IDs "+seen[k].map(function(a){return a.id;}).join(", ")+").","Gleiche Namen erschweren die Zuordnung in Szenarien und Bericht und deuten auf Doppelerfassung.",["Namen eindeutig machen oder die doppelte Position löschen."]); });
   var b=c.assets.filter(function(a){return a.type==="bank"&&num(a.growth)!=null;}), w=c.assets.filter(function(a){return a.type==="wp"&&num(a.growth)!=null;});
@@ -400,7 +405,7 @@ rule("BUD1","Budget","Budget vollständig und frei von Doppelzählung","Leer, Nu
   var rep=b.filter(function(x){return /reparatur|unterhalt/i.test(x.name||"")&&/haus|garten|wohn|liegenschaft|gebäude/i.test(x.name||"")&&num(x.amount)>0;});
   if(own.length&&rate>0){
     var vw=own.reduce(function(t,a){return t+(num(a.value)||0);},0), hy=c.debts.filter(function(d){return d.type==="hypo";}).reduce(function(t,d){return t+(num(d.amount)||0);},0);
-    var k=c.R&&arr(c.R.szenarien)[0]&&arr(c.R.szenarien)[0].calc;
+    var bsr=baseRes(c), k=bsr&&bsr.calc;
     var tr=k&&num(k.costUpkeep)!=null?num(k.costUpkeep):rate/100*(ubase==="vw"?vw:hy), trVW=k&&num(k.costUpkeepVW)!=null?num(k.costUpkeepVW):rate/100*vw, src=k?"aus den Resultaten der App":"rechnerisch aus Satz und Positionen (Näherung)";
     var bud=rep.reduce(function(t,x){return t+(x.period==="monthly"?12:1)*num(x.amount);},0), gap=trVW-bud;
     var bez=rep.length?rep.map(function(x){return "«"+x.name+"»";}).join(", "):"kein Budgetposten für Unterhalt";
@@ -409,13 +414,20 @@ rule("BUD1","Budget","Budget vollständig und frei von Doppelzählung","Leer, Nu
       "Tragbarkeit: Satz "+pct(rate,2)+" auf Basis «"+(ubase==="vw"?"Verkehrswert":"Hypothek")+"» = "+chf(tr)+" p. a. ("+src+"); auf Basis Verkehrswert wären es "+chf(trVW)+". Entnahmeplan: nur Budget, "+bez+(rep.length?" = "+chf(bud)+" pro Jahr":"")+"."+verif+(gap>=P.upkeepGap?" Der Budgetwert liegt um "+chf(gap)+" p. a. unter der Satz-Rechnung auf Basis Verkehrswert.":""),
       "Es liegt keine Doppelzählung vor: Der Satz wirkt nur in der Tragbarkeit (Bankrechnung), der Entnahmeplan nutzt nur das Budget. Beide Rechnungen sollten aber denselben wirtschaftlichen Unterhalt abbilden. Ein zu tiefer Budgetposten unterschätzt den Bedarf im Entnahmeplan.",
       ["Entscheiden, welcher Unterhalt realistisch ist (Alter und Zustand des Objekts, Erfahrungswerte der letzten Jahre).","Im Budget einen Posten «Unterhalt Liegenschaft» in dieser Höhe führen. Nebenkosten (Heizung, Wasser, Abgaben), Strom und Gebäudeversicherung stehen in eigenen Posten und gehören nicht dazu.","Den Satz in «"+T.set+"» (Basis, Prozent) separat nach der Bankpraxis wählen (Quelle und Stand der Bankrichtlinie notieren, zu verifizieren).","Hinweis: Die App berücksichtigt den Satz nicht im Entnahmeplan. Eine automatische Übernahme wäre eine Änderung an der App und ist nur nach Absprache sinnvoll."]);
+    var fx=num(sset.upkeepFix);
+    if(fx>0&&k&&num(k.costUpkeep)!=null&&Math.abs(num(k.costUpkeep)-fx)>1) c.add("BUD1i","info","Budget","Fester Unterhaltsbetrag ist erfasst, wird aber nicht verwendet",T.set+" → «Fester Unterhaltsbetrag p. a.» und «Unterhalt berechnen auf»","Fester Betrag "+chf(fx)+" erfasst. Die Tragbarkeit rechnet mit "+chf(num(k.costUpkeep))+" (Satz "+pct(rate,2)+" auf Basis «"+(ubase==="vw"?"Verkehrswert":"Hypothek")+"»).","Der feste Betrag hat keine Wirkung, solange die Basis nicht auf den festen Betrag gestellt ist. Das kann unbeabsichtigt sein.",["Entscheiden: Satz auf Basis oder fester Betrag. Unter «Unterhalt berechnen auf» die gewünschte Variante wählen und den anderen Wert leeren."]);
     if(ubase==="hypo"&&hy<vw) c.add("BUD1g","info","Budget","Unterhaltssatz bezieht sich auf die Hypothek statt auf den Verkehrswert",T.set+" → «Unterhalt berechnen auf»","Basis «Hypothek» ("+chf(hy)+") ergibt "+chf(tr)+", Basis Verkehrswert ("+chf(vw)+") ergäbe "+chf(trVW)+".","Der Unterhalt hängt vom Objekt ab, nicht von der Schuld. Bei Basis «Hypothek» sinkt der angenommene Unterhalt mit jeder Amortisation. Banken rechnen den Unterhalt üblicherweise vom Verkehrswert (Bankrichtlinie zu verifizieren).",["Bewusst entscheiden: Basis auf «Verkehrswert» stellen oder die Wahl der Basis dokumentieren.","Danach die Tragbarkeit in der App neu prüfen."]);
   }
+  var ownN=c.assets.filter(function(a){return a.type==="immo"&&a.use==="own";}).length;
+  var wo=b.filter(function(x){return /wohnung|nebenkosten/i.test(x.name||"");});
+  if(ownN&&wo.length&&wo.every(function(x){return !num(x.amount);})) c.add("BUD1h","info","Budget","Nebenkosten der Liegenschaften sind nicht budgetiert",T.budget+" → «"+wo[0].name+"»","Posten «"+wo[0].name+"» steht auf 0, erfasst sind "+ownN+" selbstbewohnte Liegenschaft(en).","Nebenkosten (Heizung, Wasser, Abfall, Gebäude- und Haushaltsversicherung, Abgaben) fallen auch bei Eigentum an. Strom und Sachversicherungen stehen zwar separat, die übrigen Nebenkosten fehlen eventuell.",["Nebenkosten der Liegenschaften erfassen oder bestätigen, dass sie in anderen Posten enthalten sind."]);
   var miete=b.filter(function(x){return /miete/i.test(x.name||"")&&num(x.amount)>0;});
   if(miete.length&&c.assets.some(function(a){return a.type==="immo"&&a.use==="own";})) c.add("BUD1e","info","Budget","Posten heisst «Miete» trotz selbstbewohnter Liegenschaft",T.budget+" → «"+miete[0].name+"»","Posten «"+miete[0].name+"» "+chf(num(miete[0].amount))+" ("+(miete[0].period==="monthly"?"pro Monat":"pro Jahr")+").","Bei Eigenheim gehören hier nur die Nebenkosten hin. Hypothekarzins und Unterhalt rechnet die App separat.",["Bezeichnung und Inhalt prüfen: nur Nebenkosten, keine Miete und kein Hypothekarzins."]);
   var ret=num(c.S.profile&&c.S.profile.retireAge); var ahv=b.filter(function(x){return /ahv/i.test(x.name||"");});
   if(ret!=null&&ret<65&&ahv.length&&ahv.every(function(x){return !num(x.amount);})) c.add("BUD1f","warn","Budget","Frühpensionierung ohne AHV-Beiträge im Budget",T.budget+" → «"+ahv[0].name+"»","Pensionierung mit "+ret+", Posten AHV bleibt 0.","Bei Pensionierung vor dem Referenzalter fallen oft Beiträge als Nichterwerbstätige an (Quelle: AHV-Merkblatt, zu verifizieren).",["Beiträge bei der AHV-Ausgleichskasse berechnen lassen und im Budget erfassen."]);
 });
+function baseRes(c){ var l=c.R?arr(c.R.szenarien):[], id=c.S.entn&&c.S.entn.sc, x=l.filter(function(r){return String(r.id)===String(id);})[0]; return x||l[0]||null; }
+function ids2(c){ var o={}; c.assets.forEach(function(a){ o[a.id]=a; }); return o; }
 function monthly(x){ var a=num(x.amount)||0; return x.period==="yearly"?a/12:a; }
 
 /* ---- Einkünfte ---- */
@@ -436,18 +448,20 @@ rule("SZE1","Szenarien","Szenarien konsistent","Verweise, Namen, Rente/Kapital, 
   var sc=arr(c.S.scenarios), ids={}; c.assets.forEach(function(a){ ids[a.id]=a; }); var incIds={}; arr(c.S.incomes).forEach(function(x){ incIds[x.id]=1; });
   if(!sc.length){ c.add("SZE1a","error","Szenarien","Kein Szenario vorhanden",T.sze+" → «Szenarien»","Keine Szenarien.","Ohne Szenario gibt es keine Tragbarkeitsprüfung.",["Mindestens ein Szenario anlegen (Rente, Kapitalbezug)."]); return; }
   if(sc.length===1) c.add("SZE1b","info","Szenarien","Nur ein Szenario vorhanden",T.sze+" → «Szenarien»","Szenario «"+sc[0].name+"».","Rente, Kapitalbezug und Mischformen lassen sich nur vergleichen, wenn sie nebeneinander stehen.",["Mindestens ein Vergleichsszenario anlegen (zum Beispiel «A: Rente», «B: Kapitalbezug»)."]);
-  var names={};
+  var names={}, stagL=[];
   sc.forEach(function(s){
     var n=(s.name||"").trim().toLowerCase(); if(n) (names[n]=names[n]||[]).push(s);
     ["exclude","pkCap","useAlso"].forEach(function(k){ arr(s[k]).forEach(function(id){ if(!ids[id]) c.add("SZE1c_"+s.id+"_"+k+"_"+id,"error","Szenarien","Szenario verweist auf eine nicht vorhandene Position",T.sze+" → «"+s.name+"» → «Kapitalverwendung»","Verweis Nr. "+id+" in «"+k+"», es gibt keine Position mit dieser Nummer.","Die Auswahl wirkt nicht wie beabsichtigt.",["Szenario öffnen, die Auswahl der Positionen neu setzen und speichern."]); }); });
+    arr(s.sell).forEach(function(id){ if(!ids[id]) c.add("SZE1j_"+s.id+"_"+id,"error","Szenarien","Szenario verkauft eine nicht vorhandene Liegenschaft",T.sze+" → «"+s.name+"» → Verkauf","Verweis Nr. "+id+" in «sell», es gibt keine Position mit dieser Nummer.","Der Verkauf wird nicht berechnet.",["Verkaufsauswahl im Szenario neu setzen."]); else if(ids[id].type!=="immo") c.add("SZE1k_"+s.id+"_"+id,"warn","Szenarien","Szenario verkauft eine Position, die keine Liegenschaft ist",T.sze+" → «"+s.name+"»","Nr. "+id+" ist "+aLabel(ids[id])+".","Wirkung unklar.",["Verkaufsauswahl prüfen."]); });
     arr(s.incomeOff).forEach(function(id){ if(!incIds[id]) c.add("SZE1d_"+s.id+"_"+id,"warn","Szenarien","Szenario verweist auf eine nicht vorhandene Einkunft",T.sze+" → «"+s.name+"»","Verweis Nr. "+id+" in «incomeOff».","Die Auswahl wirkt nicht.",["Auswahl neu setzen."]); });
     arr(s.pkCap).forEach(function(id){ if(ids[id]&&ids[id].type!=="pk") c.add("SZE1e_"+s.id+"_"+id,"warn","Szenarien","Kapitalbezug betrifft keine PK-Position",T.sze+" → «"+s.name+"» → «PK als Rente beziehen»","Nr. "+id+" ist "+aLabel(ids[id])+".","Wirkung unklar.",["Auswahl prüfen."]); });
     var nm=(s.name||""), pkS=num(s.pkShare), cap=arr(s.pkCap).length>0;
     if(/kapital/i.test(nm)&&!/rente/i.test(nm)&&pkS===100&&!cap) c.add("SZE1f_"+s.id,"warn","Szenarien","Szenarioname und Einstellung widersprechen sich",T.sze+" → «"+s.name+"» → «PK als Rente beziehen»","Name «"+nm+"», aber 100 % der PK als Rente.","Der Bericht und die Leser nehmen den Namen für wahr.",["Anteil «PK als Rente» auf 0 % stellen (Kapitalbezug) oder das Szenario umbenennen."]);
     if(/rente/i.test(nm)&&!/kapital/i.test(nm)&&(pkS===0||cap)&&c.assets.some(function(a){return a.type==="pk";})) c.add("SZE1g_"+s.id,"warn","Szenarien","Szenarioname und Einstellung widersprechen sich",T.sze+" → «"+s.name+"»","Name «"+nm+"», aber PK wird als Kapital bezogen.","Der Bericht und die Leser nehmen den Namen für wahr.",["Einstellung oder Name korrigieren."]);
-    var st=num(s.stagger), capSum=arr(s.pkCap).reduce(function(t,id){return t+(ids[id]?num(ids[id].value)||0:0);},0)+(s.s3aUse==="invest"||s.s3aUse==="auto"?c.assets.filter(function(a){return a.type==="s3a";}).reduce(function(t,a){return t+(num(a.value)||0);},0):0);
-    if(st===1&&capSum>=P.stagMin) c.add("SZE1h_"+s.id,"info","Szenarien","Grosser Kapitalbezug in einem Schritt",T.sze+" → «"+s.name+"» → «Kapitalbezug staffeln über»","Bezug von rund "+chf(capSum)+" in 1 Schritt (Hinweisgrenze "+chf(P.stagMin)+").","Staffelung über mehrere Steuerjahre kann die Progression mindern. Ob und wie das zulässt ist, regeln Reglement und Gesetz (zu verifizieren).",["Variante mit 2 oder 3 Schritten rechnen und mit dem aktuellen Szenario vergleichen.","Reglement der PK auf Bezugsmöglichkeiten prüfen."]);
+    var st=num(s.stagger), capSum=c.assets.filter(function(a){return a.type==="pk";}).reduce(function(t,a){ var inCap=arr(s.pkCap).map(String).indexOf(String(a.id))>=0; return t+(inCap?1:(1-(pkS==null?0:pkS)/100))*(num(a.value)||0); },0)+(s.s3aUse==="invest"||s.s3aUse==="auto"?c.assets.filter(function(a){return a.type==="s3a";}).reduce(function(t,a){return t+(num(a.value)||0);},0):0);
+    if(st===1&&capSum>=P.stagMin) stagL.push({n:s.name,v:capSum});
   });
+  if(stagL.length) c.add("SZE1h","info","Szenarien","Grosser Kapitalbezug in einem Schritt",T.sze+" → «Kapitalbezug staffeln über» (Szenarien: "+stagL.map(function(x){return "«"+x.n+"»";}).join(", ")+")","Bezug in 1 Schritt (Hinweisgrenze "+chf(P.stagMin)+"): "+stagL.map(function(x){return "«"+x.n+"» rund "+chf(x.v);}).join("; ")+".","Staffelung über mehrere Steuerjahre kann die Progression mindern. Ob und wie das zulässig ist, regeln Reglement und Gesetz (zu verifizieren).",["Variante mit 2 oder 3 Schritten rechnen und mit dem aktuellen Szenario vergleichen.","Reglement der PK auf Bezugsmöglichkeiten prüfen."]);
   Object.keys(names).forEach(function(k){ if(names[k].length>1) c.add("SZE1i_"+k,"warn","Szenarien","Gleicher Szenarioname mehrfach",T.sze+" → «Szenarien»","Name «"+names[k][0].name+"» kommt "+names[k].length+"-mal vor.","Verwechslungsgefahr in der Übersicht.",["Szenarien eindeutig benennen."]); });
 });
 
@@ -481,10 +495,46 @@ rule("ANL1","Portfolio","Portfolio-Modelle","Gewichte, doppelte ISIN, Namen.",fu
 });
 
 /* ---- Allgemein ---- */
+
+rule("VORB1","Vermögen","Erbvorbezüge","Betrag, Alter, Quelle, Laufzeit der Vorbezüge.",function(c){
+  var v=arr(c.S.vorbezuege); if(!v.length) return; var age=num(c.S.profile&&c.S.profile.age), life=num(c.S.profile&&c.S.profile.lifeAge), tot=0, ages={};
+  v.forEach(function(x){ var am=num(x.amount), a=num(x.age); tot+=am||0; if(a!=null) ages[a]=(ages[a]||0)+(am||0);
+    if(!am) c.add("VORB1a_"+x.id,"warn","Vermögen","Erbvorbezug ohne Betrag",T.vorb+" → «"+(x.kid||"Begünstigter")+"»","Betrag: "+(am==null?"leer":chf(am))+".","Ohne Wirkung.",["Betrag erfassen oder löschen."]);
+    if(a!=null&&age!=null&&a<age) c.add("VORB1b_"+x.id,"warn","Vermögen","Erbvorbezug liegt in der Vergangenheit",T.vorb+" → «"+(x.kid||"Begünstigter")+"»","Alter "+a+", heutiges Alter "+age+".","Der Betrag wird sonst falsch eingerechnet.",["Alter korrigieren."]);
+    if(a!=null&&life!=null&&a>life) c.add("VORB1c_"+x.id,"warn","Vermögen","Erbvorbezug nach dem Planungshorizont",T.vorb+" → «"+(x.kid||"Begünstigter")+"»","Alter "+a+", Planungshorizont "+life+".","Ohne Wirkung auf den Plan.",["Alter prüfen."]);
+    if(x.mode&&x.mode!=="once"&&num(x.endAge)!=null&&a!=null&&num(x.endAge)<a) c.add("VORB1d_"+x.id,"error","Vermögen","Wiederkehrender Erbvorbezug endet vor dem Beginn",T.vorb+" → «"+(x.kid||"Begünstigter")+"»","Beginn Alter "+a+", Ende Alter "+x.endAge+".","Der Vorbezug wird nie wirksam.",["Ende-Alter korrigieren."]); });
+  c.add("VORB1","info","Vermögen","Erbvorbezüge erfasst",T.vorb,"Erfasst: "+v.map(function(x){return (x.kid||"?")+" "+chf(num(x.amount))+" ab Alter "+x.age+" ("+(x.src==="bank"?"aus Bankguthaben":x.src||"Quelle offen")+")";}).join("; ")+". Summe "+chf(tot)+".","Vorbezüge mindern das Kapital ab dem Zeitpunkt und wirken in allen Szenarien gleich. Ob Bankguthaben oder Wertschriften zu diesem Zeitpunkt noch reichen, hängt vom Entnahmeverlauf ab.",["Prüfen, ob die Quelle zum Zeitpunkt ausreicht (Tab «"+T.entn+"» → Vermögensentwicklung).","Ausgleichung und Erbvertrag mit den Vorbezügen abstimmen (Unterlagen-Checkliste)."]);
+});
+rule("UNT1","Unterlagen","Unterlagen-Checkliste","Stand der Unterlagen je Person und Haushalt, Abgleich mit den erfassten Positionen.",function(c){
+  var L=c.R&&c.R.unterlagen_checkliste, F=c.S.unterlagen;
+  var NAMES={pk_p1_done:"Vorsorgeausweis Pensionskasse Person 1",pk_p2_done:"Vorsorgeausweis Pensionskasse Person 2",s3a_p1_done:"Bescheinigung Säule 3a Person 1",s3a_p2_done:"Bescheinigung Säule 3a Person 2",lohn_p1_done:"Lohnausweis Person 1",lohn_p2_done:"Lohnausweis Person 2",ahv_p1_done:"AHV-Kontoauszug Person 1",ahv_p2_done:"AHV-Kontoauszug Person 2",steuer_done:"Steuererklärung / Veranlagung",grundbuch_done:"Grundbuchauszug",hypo_done:"Hypothekarvertrag"};
+  var miss=[], have=null, tot=null;
+  if(L){ miss=arr(L.fehlend).slice(); have=num(L.vorhanden); tot=num(L.total); }
+  else if(F&&typeof F==="object"){ Object.keys(NAMES).forEach(function(k){ if(!F[k]) miss.push(NAMES[k]); }); tot=Object.keys(NAMES).length; have=tot-miss.length; }
+  else return;
+  var where="Unterlagen-Checkliste der App (Tab-Kennung «unterlagen»)";
+  c.add("UNT0","info","Unterlagen","Stand der Unterlagen-Checkliste",where,(have!=null&&tot!=null?have+" von "+tot+" Unterlagen vorhanden"+(tot?" ("+Math.round(have/tot*100)+" %)":"")+". ":"")+(miss.length?"Es fehlen: "+miss.join("; ")+".":"Es fehlen keine Unterlagen."),"Die Beurteilung stützt sich auf geprüfte Werte. Jede fehlende Unterlage ist eine ungeprüfte Angabe in den Daten."+(L?"":" (Stand aus den Eingabedaten abgeleitet, die Datei enthält keine Auswertung der App.)"),
+    miss.length?["Fehlende Unterlagen beim Kunden anfordern (Liste siehe Einzelhinweise).","Haken in der Checkliste der App setzen, sobald die Unterlage geprüft ist, und neu exportieren."]:["Keine Aktion nötig."]);
+  miss.forEach(function(m,i){ var t=m.toLowerCase(), key="UNT1_"+i, fx;
+    if(/3b|freie vorsorge|lebens/.test(t)) fx=["Bei Versicherungen des Kunden den Rückkaufswert und die Rentenhöhe bescheinigen lassen.","Falls keine 3b-Policen bestehen, in der Checkliste als nicht vorhanden bestätigen.","Bestehende Policen in «"+T.verm+"» als «Lebens-/Rentenversicherung» erfassen."];
+    else if(/depot|konto/.test(t)) fx=["Aktuelle Depot- und Kontoauszüge anfordern (Stichtag möglichst innerhalb von "+P.maxAgeMonths+" Monaten).","Werte und Stichtage in «"+T.verm+"» mit den Auszügen abgleichen."];
+    else if(/erbvertrag|testament/.test(t)) fx=["Beim Kunden klären, ob Erbvertrag oder Testament bestehen, und Kopie anfordern.","Mit Erbvorbezügen und Erbe-Annahmen abgleichen. Güterstand und Pflichtteile sind rechtlich zu prüfen (keine Rechtsberatung)."];
+    else fx=["Unterlage beim Kunden anfordern und Inhalt mit den erfassten Werten abgleichen."];
+    if(c.key_cache===undefined) c.key_cache=1;
+    c.addImp(key,"info","Unterlagen","Unterlage fehlt: "+m,where,"In der Checkliste als fehlend geführt: "+m+".","Ohne die Unterlage sind die entsprechenden Angaben nicht belegt.",fx,/depot|konto/.test(t)?[2,3]:/3b|freie vorsorge/.test(t)?[2,2]:[1,2]);
+  });
+  if(F&&typeof F==="object"){
+    var p2pk=c.assets.some(function(a){return a.type==="pk"&&personOf(a)==="p2";}), p2s=c.assets.some(function(a){return a.type==="s3a"&&personOf(a)==="p2";}), inc=arr(c.S.incomes).length;
+    if(c.paar&&F.pk_p2_done&&!p2pk) c.add("UNT2a","warn","Unterlagen","Unterlage PK Person 2 gilt als vorhanden, es ist aber keine PK Person 2 erfasst",where+" und "+T.verm,"Checkliste: «Vorsorgeausweis Pensionskasse Person 2» erledigt. In den Positionen ist keine PK für Person 2 vorhanden.","Entweder fehlt die Position, oder die Person hat keine PK. Beides sollte bewusst und dokumentiert sein.",["Vorsorgeausweis Person 2 öffnen: Gibt es Guthaben oder ein Freizügigkeitskonto?","Falls ja, die Position in «"+T.verm+"» erfassen (Gehört zu: Person 2).","Falls nein, in den Unterlagen vermerken, dass keine PK besteht."]);
+    if(c.paar&&F.s3a_p2_done&&!p2s) c.add("UNT2b","warn","Unterlagen","Unterlage 3a Person 2 gilt als vorhanden, es ist aber kein 3a Person 2 erfasst",where+" und "+T.verm,"Checkliste: «Bescheinigung Säule 3a Person 2» erledigt. Alle 3a-Positionen gehören zu Person 1.","Möglicherweise sind die 3a-Konten beider Personen zusammengefasst oder falsch zugeordnet. Die Kapitalbezugssteuer wird pro Person gerechnet.",["3a-Bescheinigungen beider Personen mit den Positionen abgleichen.","Konten trennen und «Gehört zu» je Person setzen."]);
+    if(F.hypo_done&&c.debts.some(function(d){return d.type==="hypo";})) c.add("UNT2c","info","Unterlagen","Hypothekarvertrag liegt vor, Fälligkeit und Zinsbindung sind in der App nicht erfasst",where,"Der Vertrag ist als vorhanden markiert. Die App hat keine Felder für Fälligkeit und Zinsbindung.","Die Information liegt in den Unterlagen, fliesst aber nicht in die Beurteilung ein.",["Fälligkeit, Zinsbindung und Anbieter aus dem Vertrag in den Kundenunterlagen vermerken."]);
+  }
+});
 rule("GEN1","Allgemein","Ziele und Zusatzangaben","Lebensziele, Dokumente ausserhalb der App.",function(c){
   var g=arr(c.S.goals).filter(function(x){return x.std; }); if(g.length&&g.every(function(x){return !x.title&&!x.yearly&&!x.once&&!x.desc;})) c.add("GEN1a","info","Allgemein","Lebensziele sind nicht ausgefüllt",T.set+" → «Lebensziele»","Alle "+g.length+" Standardziele sind leer.","Die Ziele fliessen nicht ins Budget ein, helfen aber dem Beratungsgespräch.",["Ziele im Gespräch mit dem Kunden besprechen und die wichtigsten erfassen."]);
-  c.add("GEN1b","info","Allgemein","Angaben, die ausserhalb der App erfasst werden müssen","—","Die App kennt keine Felder für: Güterstand und Ehevertrag, Testament, Vorsorgeauftrag, Hinterlassenenleistungen aus AHV und PK, Hypothek-Fälligkeit, Reglement der PK (Bezugsmöglichkeiten, Fristen), AHV-Kontoauszug.","Diese Unterlagen sind für die Beurteilung nötig. Fehlen sie, bleibt der Bericht lückenhaft.",
-    ["Checkliste der Unterlagen mit dem Kunden abgleichen: Vorsorgeausweise, AHV-Kontoauszüge, Hypothekarverträge, Testament/Ehevertrag, Steuererklärung.","Erhaltene Unterlagen mit Datum in der Kundenakte vermerken."]);
+  var hasU=!!(c.S.unterlagen||(c.R&&c.R.unterlagen_checkliste));
+  c.add("GEN1b","info","Allgemein","Angaben, die ausserhalb der App erfasst werden müssen","—","Die App kennt keine Felder für: Güterstand und Ehevertrag, Vorsorgeauftrag, Hinterlassenenleistungen aus AHV und PK, Hypothek-Fälligkeit und Zinsbindung, Reglement der PK (Bezugsmöglichkeiten, Fristen)"+(hasU?"":", Testament, Vorsorgeausweise, AHV-Kontoauszüge")+".","Diese Informationen sind für die Beurteilung nötig. Fehlen sie, bleibt der Bericht lückenhaft."+(hasU?" Die Unterlagen-Checkliste der App deckt die Belege ab, nicht aber diese Inhalte.":""),
+    ["Mit dem Kunden klären und in der Kundenakte vermerken: Güterstand/Ehevertrag, Vorsorgeauftrag, Hinterlassenenleistungen, PK-Reglement, Hypothek-Fälligkeit."].concat(hasU?[]:["Unterlagen mit dem Kunden abgleichen: Vorsorgeausweise, AHV-Kontoauszüge, Hypothekarverträge, Testament/Ehevertrag, Steuererklärung."]));
   if(c.S.v!=null&&c.S.v!==1) c.add("GEN1c","info","Allgemein","Datenversion unbekannt",T.set+" → Datei","Datenversion "+c.S.v+".","Die Prüfung kennt Version 1. Felder könnten anders heissen.",["Resultate mit Vorsicht interpretieren."]);
 });
 
@@ -493,12 +543,13 @@ rule("RES1","Resultate","Berechnungsresultate der App","Tragbarkeit, Einkommen, 
   var R=c.R; if(!R){ c.add("RES1a","info","Resultate","Datei enthält keine Berechnungsresultate","—","Keine Rubrik «resultate». Es wurde nur die Eingabe geprüft.","Die Prüfung von Tragbarkeit und Entnahmeplan ist nur mit den Resultaten möglich.",["In der App im Tab «"+T.kunden+"» die Karte «Export für Analyse-Agent» verwenden und diese Datei laden."]); return; }
   var szr=arr(R.szenarien), sc=arr(c.S.scenarios);
   if(szr.length!==sc.length) c.add("RES1b","warn","Resultate","Anzahl Resultate passt nicht zur Anzahl Szenarien",T.sze,"Szenarien: "+sc.length+", Resultate: "+szr.length+".","Die Datei wurde zu verschiedenen Zeitpunkten erzeugt oder ein Szenario ist fehlgeschlagen.",["Daten in der App laden und den Export neu erzeugen."]);
+  var bsr0=baseRes(c), kipL=[];
   szr.forEach(function(r){
     if(r.fehler) c.add("RES1c_"+r.id,"error","Resultate","Berechnung eines Szenarios fehlgeschlagen",T.sze+" → «"+r.name+"»",r.fehler,"Die Resultate dieses Szenarios fehlen.",["Szenario in der App öffnen und Eingaben prüfen (leere Pflichtfelder, ungültige Verweise)."]);
     var k=r.calc; if(!k) return;
     if(k.tStage&&k.tStage!=="ok"){ var crit=/krit|rot|nicht|ungenüg/i.test(k.tStage); c.add("RES1d_"+r.id,crit?"error":"warn","Resultate","Tragbarkeit nicht «ok»",T.sze+" → «"+r.name+"»","App-Einstufung: «"+k.tStage+"», Reserve "+pct(r.reserve_pct,1)+".","Die Tragbarkeit ist nicht gesichert.",["Ursachen im Tab «"+T.sze+"» prüfen (Einkommen, Hypothek, Amortisation).","Varianten rechnen: teilweise Amortisation, Teilverkauf, Rentenanteil."]); }
     var gi=num(k.grossIncome), cy=num(k.cashYear), ah=num(k.ahv)||0, oi=num(k.otherInc)||0, pr=num(k.pkRent)||0, rentI=num(k.rentIncomeP)||0;
-    if(gi>0){
+    if(gi>0&&(!bsr0||String(bsr0.id)===String(r.id))){
       var det=arr(k.liquidDetail), byName={}; c.assets.forEach(function(a){ byName[(a.name||"").trim()]=a; });
       var base=det.reduce(function(t,x){return t+(num(x.value)||0);},0), unsure=0, lst=[];
       det.forEach(function(x){ var a=byName[(x.name||"").trim()], d=a&&parseYM(a.asOf); if(a&&d&&d>c.now&&a.type!=="pk"){ unsure+=num(x.value)||0; lst.push("«"+x.name+"» "+chf(num(x.value))+" (Stichtag "+a.asOf+")"); } });
@@ -510,8 +561,12 @@ rule("RES1","Resultate","Berechnungsresultate der App","Tragbarkeit, Einkommen, 
         "Von der Kapitalbasis "+chf(base)+" sind "+chf(unsure)+" ("+pct(unsure/base*100,0)+", Grenze "+P.uncertainShare+" %) Positionen mit Stichtag in der Zukunft: "+lst.join("; ")+".","Diese Beträge sind heute noch nicht vorhanden, fliessen aber in die Tragbarkeit ein. Das «ok» gilt nur, wenn sie wie erwartet eintreffen.",
         ["Zeitpunkt und Sicherheit der Zuflüsse klären.","Szenario ohne diese Positionen rechnen (Tab «"+T.sze+"» → «Kapitalverwendung» → Position ausschliessen) und beide Ergebnisse nebeneinander dokumentieren."]);
     }
+    if(num(k.surplusVW)<0&&num(k.surplus)>=0) kipL.push({n:r.name,k:k});
     if(num(k.tAmoNeed)>0) c.add("RES1f_"+r.id,"info","Resultate","Amortisationsbedarf",T.sze+" → «"+r.name+"»","Amortisationsbedarf "+chf(num(k.tAmoNeed))+".","Bedarf aus der Tragbarkeitsprüfung.",["Amortisationsplan mit der Bank besprechen."]);
   });
+  if(kipL.length) c.add("RES1k","warn","Resultate","Tragbarkeit kippt, wenn der Unterhalt auf den Verkehrswert gerechnet wird",T.sze+" → Detailrechnung (Szenarien: "+kipL.map(function(x){return "«"+x.n+"»";}).join(", ")+"); "+T.set+" → «Unterhalt berechnen auf»",
+    kipL.map(function(x){ var k=x.k; return "«"+x.n+"»: Überschuss "+chf(num(k.surplus))+" bei gewählter Basis, "+chf(num(k.surplusVW))+" bei Basis Verkehrswert (Unterhalt "+chf(num(k.costUpkeepVW))+" statt "+chf(num(k.costUpkeep))+")"; }).join("; ")+".","Das «ok» hängt an der Wahl der Unterhaltsbasis. Banken rechnen den Unterhalt üblicherweise vom Verkehrswert (Bankrichtlinie zu verifizieren). Bei dieser Basis wäre die Tragbarkeit in diesen Szenarien nicht gegeben.",
+    ["Mit der Bank klären, welche Basis und welcher Satz für Unterhalt gelten.","In der App «Unterhalt berechnen auf» auf Verkehrswert stellen und die Tragbarkeit neu prüfen.","Varianten rechnen: Amortisation, Teilverkauf, höheres Einkommen oder ein Satz, der zum Objektzustand passt."]);
   var en=R.entnahme; if(en){ var life=num(c.S.profile&&c.S.profile.lifeAge), ret=num(c.S.profile&&c.S.profile.retireAge);
     if(en.dauer_jahre!=null&&life!=null&&ret!=null&&en.dauer_jahre<life-ret) c.add("RES1g","error","Resultate","Kapital reicht nicht bis zum Planungshorizont",T.entn,"Kapital reicht "+en.dauer_jahre+" Jahre, benötigt "+(life-ret)+" Jahre.","Es entsteht eine Versorgungslücke.",["Budget, Rendite und Szenarien prüfen. Varianten: tieferes Budget, späterer Bezug, Rentenanteil."]);
     if(en.dauer_jahre==null&&!en.ergebnis_text) c.add("RES1h","info","Resultate","Ergebnis des Entnahmeplans wurde im Export nicht erfasst",T.entn,"Keine Werte aus dem Tab «Entnahmeplan».","Der Export liest den Tab über den Text. Das schlägt fehl, wenn sich Beschriftungen ändern.",["Export mit der aktuellen App-Version erneut erzeugen."]);
@@ -541,12 +596,16 @@ SZE1:"Szenarien sind eindeutig benannt, Verweise auf Positionen sind gültig, Na
 ENT1:"Entnahmeplan verweist auf vorhandene Szenarien, Renditeannahmen liegen nahe beieinander und im Prüfband.",
 ANL1:"Gewichte ergeben 100 %, ISIN sind eindeutig und benannt.",
 GEN1:"Ziele und Zusatzangaben sind vorhanden.",
+VORB1:"Erbvorbezüge sind plausibel erfasst, oder es sind keine erfasst.",
+UNT1:"Die Unterlagen-Checkliste ist vollständig und stimmt mit den erfassten Positionen überein.",
 RES1:"Berechnungsresultate liegen vor und sind unauffällig."};
 var NA={
 PRO3:function(c){ return c.paar?null:"Keine zweite Person erfasst."},
 VER3:function(c){ return c.assets.some(function(a){return a.type==="erbe"||a.type==="scheid"||(a.type==="uebrig"&&/darlehen|forderung|kredit/i.test(a.name||""));})?null:"Keine Erbe-, Scheidungs- oder Darlehenspositionen erfasst."},
 IMM1:function(c){ return c.assets.some(function(a){return a.type==="immo";})?null:"Keine Liegenschaft erfasst."},
 KRE1:function(c){ return c.debts.some(function(d){return d.type==="hypo";})?null:"Keine Hypothek erfasst."},
+VORB1:function(c){ return arr(c.S.vorbezuege).length?null:"Keine Erbvorbezüge erfasst."},
+UNT1:function(c){ return (c.S.unterlagen||(c.R&&c.R.unterlagen_checkliste))?null:"Die Datei enthält keine Unterlagen-Checkliste (ältere App- oder Export-Version)."},
 ANL1:function(c){ var cc=c.S.inv&&c.S.inv.c; return cc&&(arr(cc.rows).length||arr(cc.rows2).length)?null:"Kein eigenes Portfolio erfasst."},
 RES1:function(c){ return c.R?null:null}};
 RULES.forEach(function(r){ r.ok=OKT[r.id]||""; r.na=NA[r.id]||null; });
@@ -566,7 +625,7 @@ BUD1a:[3,3],BUD1b:[1,1],BUD1c:[1,2],BUD1d:[2,2],BUD1e:[1,1],BUD1f:[2,1],BUD1g:[1
 EIN1a:[1,2],EIN1b:[1,1],EIN1c:[2,2],EIN1d:[1,1],
 SZE1a:[3,3],SZE1b:[0,2],SZE1c:[2,3],SZE1d:[1,1],SZE1e:[1,1],SZE1f:[1,2],SZE1g:[1,2],SZE1h:[2,1],SZE1i:[0,1],
 ENT1a:[3,3],ENT1b:[0,0],ENT1c:[3,2],ENT1d:[3,2],ENT1e:[2,2],
-ANL1a:[1,1],ANL1b:[1,1],ANL1c:[0,1],GEN1a:[0,0],GEN1b:[0,2],GEN1c:[0,1],
+ANL1a:[1,1],ANL1b:[1,1],ANL1c:[0,1],GEN1a:[0,0],GEN1b:[0,2],GEN1c:[0,1],UNT0:[0,2],UNT2a:[2,3],UNT2b:[2,3],UNT2c:[0,1],VORB1:[2,2],VORB1a:[1,1],VORB1b:[2,2],VORB1c:[1,1],VORB1d:[2,2],S3A1g:[2,2],SZE1j:[2,2],SZE1k:[1,1],BUD1h:[2,1],BUD1i:[1,2],RES1k:[3,3],
 RES1a:[0,2],RES1b:[1,2],RES1c:[3,3],RES1d:[2,3],RES1e:[1,2],RES1j:[2,3],RES1f:[1,1],RES1g:[3,3],RES1h:[0,2]};
 var IMPLBL={4:"Sehr hoch",3:"Hoch",2:"Mittel",1:"Gering"};
 function dots(n){ return "●".repeat(n)+"<i>"+"●".repeat(3-n)+"</i>"; }
@@ -579,7 +638,7 @@ function startKapital(ctx){
 function applyImpact(findings,ctx){
   var sk=startKapital(ctx), th=P.impactShare;
   findings.forEach(function(f){
-    var base=f.key.split("_")[0], id=f.key.indexOf("_")>0?f.key.slice(f.key.indexOf("_")+1):null, w=IMP[base]||[1,1];
+    var base=f.key.split("_")[0], id=f.key.indexOf("_")>0?f.key.slice(f.key.indexOf("_")+1):null, w=f.w||IMP[base]||[1,1];
     var amt=null, asset=null;
     if(id!=null){ ctx.assets.forEach(function(a){ if(String(a.id)===id) asset=a; }); if(asset&&asset.type!=="immo") amt=num(asset.value); }
     if(base==="S3A1b") amt=ctx.assets.filter(function(a){return a.type==="s3a";}).reduce(function(t,a){return t+(num(a.value)||0);},0);
@@ -609,6 +668,7 @@ function runChecks(data){
   ctx.budgetMonthly=arr(data.budget).reduce(function(s,x){return s+(x.tax?0:monthly(x));},0);
   var cur=null;
   ctx.add=function(id,sev,area,title,where,found,why,fix){ findings.push({key:id,rule:cur,sev:sev,area:area,title:title,where:where,found:found,why:why,fix:fix||[]}); };
+  ctx.addImp=function(id,sev,area,title,where,found,why,fix,w){ ctx.add(id,sev,area,title,where,found,why,fix); findings[findings.length-1].w=w; };
   RULES.forEach(function(r){ cur=r.id; var before=findings.length;
     try{ r.fn(ctx); ruleStatus[r.id]={ok:true,n:findings.length-before,na:(findings.length===before&&r.na)?r.na(ctx):null}; }
     catch(e){ ruleStatus[r.id]={ok:false,err:String(e&&e.message||e)}; console.error(r.id,e); } });

@@ -512,7 +512,7 @@ rule("UNT1","Unterlagen","Unterlagen-Checkliste","Stand der Unterlagen je Person
   if(L){ miss=arr(L.fehlend).slice(); have=num(L.vorhanden); tot=num(L.total); }
   else if(F&&typeof F==="object"){ Object.keys(NAMES).forEach(function(k){ if(!F[k]) miss.push(NAMES[k]); }); tot=Object.keys(NAMES).length; have=tot-miss.length; }
   else return;
-  var where="Unterlagen-Checkliste der App (Tab-Kennung «unterlagen»)";
+  var where="Tab «Unterlagen-Checkliste» → Karte «Checkliste: Erforderliche Unterlagen»";
   c.add("UNT0","info","Unterlagen","Stand der Unterlagen-Checkliste",where,(have!=null&&tot!=null?have+" von "+tot+" Unterlagen vorhanden"+(tot?" ("+Math.round(have/tot*100)+" %)":"")+". ":"")+(miss.length?"Es fehlen: "+miss.join("; ")+".":"Es fehlen keine Unterlagen."),"Die Beurteilung stützt sich auf geprüfte Werte. Jede fehlende Unterlage ist eine ungeprüfte Angabe in den Daten."+(L?"":" (Stand aus den Eingabedaten abgeleitet, die Datei enthält keine Auswertung der App.)"),
     miss.length?["Fehlende Unterlagen beim Kunden anfordern (Liste siehe Einzelhinweise).","Haken in der Checkliste der App setzen, sobald die Unterlage geprüft ist, und neu exportieren."]:["Keine Aktion nötig."]);
   miss.forEach(function(m,i){ var t=m.toLowerCase(), key="UNT1_"+i, fx;
